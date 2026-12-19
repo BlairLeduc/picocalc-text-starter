@@ -236,7 +236,7 @@ void lcd_blit(const uint16_t *pixels, uint16_t x, uint16_t y, uint16_t width, ui
     if (y >= lcd_scroll_top && y < HEIGHT - lcd_scroll_bottom)
     {
         // Adjust y for vertical scroll offset and wrap within memory height
-        uint16_t y_virtual = (lcd_y_offset + y) % lcd_memory_scroll_height;
+        uint16_t y_virtual = (lcd_y_offset + (y - lcd_scroll_top)) % lcd_memory_scroll_height;
         uint16_t y_end = lcd_scroll_top + y_virtual + height - 1;
         if (y_end >= lcd_scroll_top + lcd_memory_scroll_height)
         {
@@ -368,8 +368,23 @@ void lcd_define_scrolling(uint16_t top_fixed_area, uint16_t bottom_fixed_area)
     }
     
     lcd_scroll_top = top_fixed_area;
-    lcd_memory_scroll_height = FRAME_HEIGHT - (top_fixed_area + bottom_fixed_area);
     lcd_scroll_bottom = bottom_fixed_area;
+
+    // The ST7365P's frame memory is 480 lines but the panel shows 320. Its
+    // bottom fixed area is the bottom of that memory, not of the screen, so a
+    // footer at the foot of the screen needs a fixed area that reaches up from
+    // line 479 to it. With no footer, the scroll area can use all the memory
+    // below the header, as before.
+    uint16_t memory_bottom = bottom_fixed_area;
+    if (bottom_fixed_area > 0)
+    {
+        lcd_memory_scroll_height = scroll_area;
+        memory_bottom = FRAME_HEIGHT - top_fixed_area - scroll_area;
+    }
+    else
+    {
+        lcd_memory_scroll_height = FRAME_HEIGHT - top_fixed_area;
+    }
 
     lcd_disable_interrupts();
     lcd_write_cmd(LCD_CMD_VSCRDEF);
@@ -378,8 +393,8 @@ void lcd_define_scrolling(uint16_t top_fixed_area, uint16_t bottom_fixed_area)
                    LOWER8(lcd_scroll_top),
                    UPPER8(scroll_area),
                    LOWER8(scroll_area),
-                   UPPER8(lcd_scroll_bottom),
-                   LOWER8(lcd_scroll_bottom));
+                   UPPER8(memory_bottom),
+                   LOWER8(memory_bottom));
     lcd_enable_interrupts();
 
     lcd_scroll_reset(); // Reset the scroll area to the top
@@ -421,8 +436,8 @@ void lcd_scroll_up()
     lcd_write_data(2, UPPER8(scroll_area_start), LOWER8(scroll_area_start));
     lcd_enable_interrupts();
 
-    // Clear the new line at the bottom
-    lcd_solid_rectangle(background, 0, HEIGHT - GLYPH_HEIGHT, WIDTH, GLYPH_HEIGHT);
+    // Clear the new line at the bottom of the scroll area (above any footer)
+    lcd_solid_rectangle(background, 0, HEIGHT - lcd_scroll_bottom - GLYPH_HEIGHT, WIDTH, GLYPH_HEIGHT);
 }
 
 // Scroll the screen down one line (making space at the top)
