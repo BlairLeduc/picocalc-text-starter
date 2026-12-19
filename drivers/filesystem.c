@@ -66,7 +66,9 @@ bool fs_pack_time(int year, int month, int day, int hour, int minute, int second
 }
 
 // FatFs asks for the time here when it dates a file: the date in the high
-// 16 bits and the time in the low, or 0 when the program hasn't said.
+// 16 bits and the time in the low. When the time isn't known, it is FAT's
+// first day, 1 January 1980, as DOS did: 0 isn't a valid date (month 0, day
+// 0), and Windows can't show it.
 DWORD get_fattime(void)
 {
     uint16_t date, time;
@@ -74,7 +76,7 @@ DWORD get_fattime(void)
     {
         return (DWORD)date << 16 | time;
     }
-    return 0;
+    return (DWORD)(1 << 21 | 1 << 16); // Month 1, day 1 of 1980, at 00:00
 }
 
 const char *fs_error_string(FRESULT result)

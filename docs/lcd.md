@@ -122,6 +122,21 @@ Writes pixel data to a region of the frame buffer in the display controller and 
 - height - height of the region in pixels
 
 
+## lcd_unblit
+
+`void lcd_unblit(uint16_t *pixels, uint16_t x, uint16_t y, uint16_t width, uint16_t height)`
+
+Reads pixel data back from a region of the display, as it looks on the screen: like `lcd_blit`, it takes into account the scrolled display. Useful for screenshots. Reading is much slower than writing, and interrupts are off until it is done, so read a large region a few rows at a time.
+
+### Parameters
+
+- pixels – array that receives the pixels (RGB565), `width` × `height` of them
+- x – left edge corner of the region in pixels
+- y – top edge of the region in pixels
+- width – width of the region in pixels
+- height - height of the region in pixels
+
+
 ## lcd_solid_rectangle
 
 `void lcd_solid_rectangle(uint16_t colour, uint16_t x, uint16_t y, uint16_t width, uint16_t height)`

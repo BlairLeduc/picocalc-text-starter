@@ -62,7 +62,7 @@ Returns a short message for a FatFs result code, for showing to the user.
 FatFs dates a file when it is created and each time it is written, and dates a new folder when it is made. The PicoCalc has no clock of its own, so the time comes from elsewhere:
 
 - On an RP2350 (Pico 2, Pico 2 W, Pico Plus 2), files are dated with the time the [PicoCalc shell](https://github.com/BlairLeduc/picocalc-shell) (v1.1 or later) keeps, in the shell's local time. There is nothing to set up. It works when the shell started the program and its clock is set. The shell's header is in `third_party/picocalc-shell`, and `CMakeLists.txt` links `hardware_powman` for it.
-- On an RP2040, or when the shell's clock isn't set, dates are left as 0.
+- On an RP2040, when the shell didn't start the program, or when its clock isn't set, files are dated 1 January 1980, the first date FAT can hold.
 
 A program with its own clock, such as an RTC or NTP, can supply the time instead. `source` is a function, `bool source(uint16_t *date, uint16_t *time)`, that fills in a FAT date and time (local time; `fs_pack_time()` makes them) and returns true, or returns false when it doesn't know the time.
 
@@ -70,7 +70,7 @@ FatFs calls the function while a file is being written, so it must not call the 
 
 ### Parameters
 
-- source – the function that gives the time, or NULL to stop dating files
+- source – the function that gives the time, or NULL to date files 1 January 1980
 
 
 ## fs_pack_time

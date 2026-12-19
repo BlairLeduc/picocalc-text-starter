@@ -69,6 +69,11 @@ On macOS or Linux, `./build.sh` builds the firmware into `build/picocalc-text-st
 ```
 
 
+## Troubleshooting
+
+**Keys do nothing?** Check the PicoCalc's keyboard BIOS. The keyboard driver is known to work with the official version 1.4; a third-party BIOS may not report keys the way the driver expects ([#28](https://github.com/BlairLeduc/picocalc-text-starter/issues/28)). Going back to the official BIOS fixed it there. The **poweroff** and **reset** commands need version 1.4 too.
+
+
 # Standard C Library
 
 By default, this starter routes `stdout` and `stdin` to the display and keyboard. You can use the standard C library functions to print to the display and read from the keyboard. For example:
@@ -126,7 +131,7 @@ On an RP2350 (Pico 2, Pico 2 W, Pico Plus 2), a program can be started from the 
 
 Both come from the shell's header, `third_party/picocalc-shell/picocalc_shell.h`, which needs the program to link `hardware_powman` for the time (`CMakeLists.txt` does this on an RP2350). Close your files before returning to the shell: the reboot doesn't wait for them.
 
-Started any other way, such as copied on in BOOTSEL, files are left undated and **exit** says it cannot return. On an RP2040, the shell's header is left out of the build.
+Started any other way, such as copied on in BOOTSEL, files are dated 1 January 1980 and **exit** says it cannot return. On an RP2040, the shell's header is left out of the build.
 
 
 # Starter Demonstration REPL
