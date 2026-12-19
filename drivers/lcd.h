@@ -104,6 +104,7 @@ void lcd_solid_rectangle(uint16_t colour, uint16_t x, uint16_t y, uint16_t width
 // Scrolling functions
 void lcd_define_scrolling(uint16_t top_fixed_area, uint16_t bottom_fixed_area);
 void lcd_scroll_reset();
+bool lcd_is_scrolled(void);
 void lcd_scroll_clear();
 void lcd_scroll_up(void);
 void lcd_scroll_down(void);

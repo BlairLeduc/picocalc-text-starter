@@ -149,6 +149,13 @@ Define the area that will be scrolled on the display. The scrollable area is bet
 - bottom_fixed_area – Number of pixel rows fixed at the bottom of the display
 
 
+## lcd_is_scrolled
+
+`bool lcd_is_scrolled(void)`
+
+Returns true if the scrollable area has been scrolled since it was defined or reset. Defining a new area then shows what was in it out of order, so clear the screen.
+
+
 ## lcd_scroll_up
 
 `void lcd_scroll_up(void)`
