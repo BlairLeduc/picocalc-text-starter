@@ -114,6 +114,9 @@ uint8_t save_column = 0; // saved cursor x position for DECSC/DECRC
 uint8_t save_row = 0;    // saved cursor y position for DECSC/DECRC
 uint8_t leds = 0;        // current LED state
 
+static uint8_t region_top = 0;          // first row of the scrolling region (DECSTBM)
+static uint8_t region_bottom = MAX_ROW; // last row of the scrolling region
+
 uint8_t g0_charset = CHARSET_ASCII; // G0 character set (default ASCII)
 uint8_t g1_charset = CHARSET_ASCII; // G1 character set (default ASCII)
 uint8_t active_charset = 0;         // currently active character set (0=G0, 1=G1)
@@ -169,6 +172,68 @@ static void report(const char *msg)
     }
 }
 
+// Set the scrolling region to these rows (0-based, inclusive)
+static void set_scroll_region(uint8_t top, uint8_t bottom)
+{
+    if (top == region_top && bottom == region_bottom)
+    {
+        return; // No change, so leave the text where it is
+    }
+    region_top = top;
+    region_bottom = bottom;
+
+    // The display scrolls by rotating its frame memory, and a new region starts
+    // unrotated. Text that has scrolled would be shown out of order, so clear it.
+    bool scrolled = lcd_is_scrolled();
+    lcd_define_scrolling(top * GLYPH_HEIGHT, (MAX_ROW - bottom) * GLYPH_HEIGHT);
+    if (scrolled)
+    {
+        lcd_clear_screen();
+    }
+}
+
+// Move the cursor down one row, scrolling the region when it is on its last row.
+// Below the region, the cursor stops at the bottom of the screen.
+static void cursor_index()
+{
+    if (row == region_bottom)
+    {
+        lcd_scroll_up();
+    }
+    else if (row < MAX_ROW)
+    {
+        row++;
+    }
+}
+
+// Move the cursor up one row, scrolling the region when it is on its first row.
+// Above the region, the cursor stops at the top of the screen.
+static void cursor_reverse_index()
+{
+    if (row == region_top)
+    {
+        lcd_scroll_down();
+    }
+    else if (row > 0)
+    {
+        row--;
+    }
+}
+
+// Move the cursor up or down without scrolling. It stops at the edge of the region,
+// or at the edge of the screen when it starts beyond the region.
+static void cursor_up(uint16_t rows)
+{
+    int limit = row >= region_top ? region_top : 0;
+    row = MAX(limit, row - rows);
+}
+
+static void cursor_down(uint16_t rows)
+{
+    int limit = row <= region_bottom ? region_bottom : MAX_ROW;
+    row = MIN(row + rows, limit);
+}
+
 static void reset_terminal()
 {
     // Reset terminal state
@@ -179,7 +244,9 @@ static void reset_terminal()
     lcd_enable_cursor(true);
     set_g0_charset(CHARSET_ASCII); // reset character set to ASCII
     set_g1_charset(CHARSET_ASCII);
-    lcd_define_scrolling(0, 0); // no scrolling area defined
+    region_top = 0; // the whole screen scrolls
+    region_bottom = MAX_ROW;
+    lcd_define_scrolling(0, 0);
     lcd_clear_screen();
     leds = 0;          // reset LED state
     update_leds(leds); // reset LEDs
@@ -224,11 +291,11 @@ void display_emit(char ch)
             row = save_row;
             break;
         case 'D': // IND – Index
-            row++;
+            cursor_index();
             break;
         case 'E': // NEL – Next Line
             column = 0;
-            row++;
+            cursor_index();
             break;
         case 'H': // HTS – Horizontal Tabulation Set
             if (column < sizeof(tab_stops))
@@ -236,15 +303,8 @@ void display_emit(char ch)
                 tab_stops[column] = true; // Set a tab stop at the current column
             }
             break;
-        case 'M':         // RI – Reverse Index
-            if (row == 0) // scroll at top of the screen
-            {
-                lcd_scroll_down();
-            }
-            else
-            {
-                row--;
-            }
+        case 'M': // RI – Reverse Index
+            cursor_reverse_index();
             break;
         case 'c': // RIS – Reset To Initial State
             column = row = 0;
@@ -311,10 +371,10 @@ void display_emit(char ch)
             switch (ch)
             {
             case 'A': // CUU – Cursor Up
-                row = MAX(0, row - parameters[0]);
+                cursor_up(parameters[0]);
                 break;
             case 'B': // CUD – Cursor Down
-                row = MIN(row + parameters[0], max_row);
+                cursor_down(parameters[0]);
                 break;
             case 'C': // CUF – Cursor Forward
                 column = MIN(column + parameters[0], max_col);
@@ -327,7 +387,7 @@ void display_emit(char ch)
                 {
                     parameters[0] = 1; // default to 1 if not specified
                 }
-                row = MIN(row + parameters[0], max_row);
+                cursor_down(parameters[0]);
                 column = 0;
                 break;
             case 'F': // CPL – Cursor Previous Line
@@ -335,7 +395,7 @@ void display_emit(char ch)
                 {
                     parameters[0] = 1; // default to 1 if not specified
                 }
-                row = MAX(0, row - parameters[0]);
+                cursor_up(parameters[0]);
                 column = 0;
                 break;
             case 'G': // CHA - Cursor Horizontal Absolute
@@ -598,20 +658,15 @@ void display_emit(char ch)
                 }
                 if (parameters[1] == 0)
                 {
-                    parameters[1] = 1; // default to 1 if not specified
+                    parameters[1] = ROWS; // default to the last row if not specified
                 }
                 uint8_t top_row = MIN(parameters[0] - 1, max_row);
                 uint8_t bottom_row = MIN(parameters[1] - 1, max_row);
-                if (bottom_row > top_row)
+                if (bottom_row > top_row) // a region is at least two rows; ignore any other
                 {
-                    lcd_define_scrolling(top_row, max_row - bottom_row);
+                    set_scroll_region(top_row, bottom_row);
+                    row = column = 0;
                 }
-                else
-                {
-                    lcd_scroll_reset();
-                }
-                row = top_row;
-                column = 0;
                 break;
             case 's': // DECSC – Save Cursor (ANSI)
                 save_column = column;
@@ -770,7 +825,7 @@ void display_emit(char ch)
         case CHR_LF:
         case CHR_VT:
         case CHR_FF:
-            row++; // move cursor down one line
+            cursor_index(); // move cursor down one line
             break;
         case CHR_CR:
             column = 0; // move cursor to the start of the line
@@ -810,16 +865,7 @@ void display_emit(char ch)
     if (column > max_col) // wrap around at end of the line
     {
         column = 0;
-        row++;
-    }
-
-    if (row > max_row) // scroll at bottom of the screen
-    {
-        while (row > max_row) // scroll until y is within bounds
-        {
-            lcd_scroll_up(); // scroll up to make space at the bottom
-            row--;
-        }
+        cursor_index();
     }
 
     // Update cursor position

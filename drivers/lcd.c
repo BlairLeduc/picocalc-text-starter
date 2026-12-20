@@ -439,6 +439,13 @@ void lcd_scroll_reset()
     lcd_enable_interrupts();
 }
 
+// Returns true if the scrolling area is rotated, so that rows on the screen are not
+// at the same rows in frame memory
+bool lcd_is_scrolled()
+{
+    return lcd_y_offset != 0;
+}
+
 void lcd_scroll_clear()
 {
     lcd_scroll_reset(); // Reset the scroll area to the top

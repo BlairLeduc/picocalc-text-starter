@@ -25,7 +25,7 @@ static void check(const char *what)
 	printf("%-48s %s\n", what, ok ? "clean" : "PROBLEMS:");
 	if (!ok) {
 		bad++;
-		if (system("grep -v '^fsck.fat\\|^Checking\\|^Leaving\\|Perform changes\\|^$' fsck.out | head -12 | sed 's/^/      /'")) {}
+		if (system("grep -Ev '^fsck\\.fat|^Checking|^Leaving|Perform changes|^$' fsck.out | head -12 | sed 's/^/      /'")) {}
 		bench_fix(IMG);
 	}
 }
@@ -37,7 +37,7 @@ static void check_allowing(const char *what, const char *allowed)
 	bool ok = bench_fsck(IMG, "fsck.out");
 	if (ok) { printf("%-48s clean\n", what); return; }
 	char cmd[512];
-	snprintf(cmd, sizeof cmd, "grep -v '^fsck.fat\\|^Checking\\|^Leaving\\|Perform changes\\|^$\\|files, .* clusters$\\|%s' fsck.out > fsck.other", allowed);
+	snprintf(cmd, sizeof cmd, "grep -Ev '^fsck\\.fat|^Checking|^Leaving|Perform changes|^$|files, .* clusters$|%s' fsck.out > fsck.other", allowed);
 	if (system(cmd)) {}
 	FILE *f = fopen("fsck.other", "r");
 	int c = f ? fgetc(f) : EOF;

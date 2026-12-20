@@ -23,6 +23,7 @@ Some things to know:
 
 - **Changing the card.** Files that were open when a card is taken out stay unusable: FatFs returns `FR_INVALID_OBJECT` (`EBADF` through the C library), so close them and open them again. The current directory goes back to the root.
 - **Open files.** Up to 16 files can be open at once. A file can be open more than once to read, but not while it is open to write.
+- **Renaming.** `rename()` and `f_rename()` don't replace a file that is already there, as `rename()` does on POSIX systems: they fail with `EEXIST` and `FR_EXIST`. Remove the old file first.
 - **Free space.** `f_getfree()` reads the free count the card keeps. If the card has none, as after some computers write to it, FatFs counts the free clusters, which can take a few seconds on a large card.
 - **Size.** FatFs adds about 27 KB of flash and 2 KB of RAM. Each open file is another 80 bytes, as open files share one sector buffer (`FF_FS_TINY`).
 

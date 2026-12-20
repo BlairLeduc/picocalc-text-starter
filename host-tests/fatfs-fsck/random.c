@@ -84,7 +84,7 @@ int main(int argc, char **argv)
 		}
 		if (!bench_fsck(argv[1], "rfsck.out")) {
 			printf("round %d: fsck found problems\n", round);
-			if (system("grep -v '^fsck.fat\\|^Checking\\|^Leaving\\|Perform changes\\|^$' rfsck.out | head -8 | sed 's/^/    /'")) {}
+			if (system("grep -Ev '^fsck\\.fat|^Checking|^Leaving|Perform changes|^$' rfsck.out | head -8 | sed 's/^/    /'")) {}
 			bad++;
 			break;
 		}
