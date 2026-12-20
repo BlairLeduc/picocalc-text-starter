@@ -257,8 +257,8 @@ int main(int argc, char **argv)
 	{						/* dates: with no clock, and with one */
 		struct stat st;
 		put("/documents/undated.md", 10, 'u');
-		if (pc_stat("/documents/undated.md", &st) == 0 && st.st_mtime == 0)
-			printf("  (with no clock, files are dated 0: Windows shows no date for them)\n");
+		if (pc_stat("/documents/undated.md", &st) || st.st_mtime != 315532800)
+			{ printf("  a file written with no clock is dated %ld (should be 1980-01-01)\n", (long)st.st_mtime); bad++; }
 		fs_set_time_source(clock_2026);
 		put("/documents/dated.md", 10, 'u');
 		if (pc_stat("/documents/dated.md", &st) || st.st_mtime != 1793145600 + 12 * 3600 + 34 * 60 + 56)

@@ -218,6 +218,17 @@ static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
     lcd_write_cmd(LCD_CMD_RAMWR);
 }
 
+// Find the row of frame memory that is shown at screen row y: the scrolling area
+// is rotated by lcd_y_offset, and the fixed areas above and below it are not
+static uint16_t lcd_frame_row(uint16_t y)
+{
+    if (y >= lcd_scroll_top && y < HEIGHT - lcd_scroll_bottom)
+    {
+        return lcd_scroll_top + (lcd_y_offset + (y - lcd_scroll_top)) % lcd_memory_scroll_height;
+    }
+    return y;
+}
+
 //
 //  Send pixel data to the display
 //
@@ -236,13 +247,13 @@ void lcd_blit(const uint16_t *pixels, uint16_t x, uint16_t y, uint16_t width, ui
     if (y >= lcd_scroll_top && y < HEIGHT - lcd_scroll_bottom)
     {
         // Adjust y for vertical scroll offset and wrap within memory height
-        uint16_t y_virtual = (lcd_y_offset + (y - lcd_scroll_top)) % lcd_memory_scroll_height;
-        uint16_t y_end = lcd_scroll_top + y_virtual + height - 1;
+        uint16_t y_start = lcd_frame_row(y);
+        uint16_t y_end = y_start + height - 1;
         if (y_end >= lcd_scroll_top + lcd_memory_scroll_height)
         {
             y_end = lcd_scroll_top + lcd_memory_scroll_height - 1;
         }
-        lcd_set_window(x, lcd_scroll_top + y_virtual, x + width - 1, y_end);
+        lcd_set_window(x, y_start, x + width - 1, y_end);
     }
     else
     {
@@ -294,6 +305,10 @@ static void lcd_set_read_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t 
 //  data starting at (x, y) back out of the controller's frame memory via
 //  RAMRD (0x2E), in the same row-major RGB565 order lcd_blit() writes it in.
 //
+//  The block is read as it looks on the screen. Where it wraps past the end of
+//  the scrolling area, or crosses into a fixed area, its rows are not next to
+//  each other in frame memory, so it is read in runs of rows that are.
+//
 //  Two things the write side does not need to worry about: reads have to run
 //  much slower than writes (LCD_READ_BAUDRATE, restored to LCD_BAUDRATE once
 //  the read is done), and the very first byte clocked out after the RAMRD
@@ -306,26 +321,38 @@ void lcd_unblit(uint16_t *pixels, uint16_t x, uint16_t y, uint16_t width, uint16
 
     lcd_disable_interrupts();
 
-    spi_set_baudrate(LCD_SPI, LCD_READ_BAUDRATE);
-    lcd_set_read_window(x, y, x + width - 1, y + height - 1);
-
-    // Discard the dummy byte
-    uint8_t dummy;
-    spi_read_blocking(LCD_SPI, 0x00, &dummy, 1);
-
-    for (uint16_t row = 0; row < height; row++)
+    uint16_t row = 0;
+    while (row < height)
     {
-        spi_read_blocking(LCD_SPI, 0x00, read_row, width * 2);
-
-        uint16_t *out = pixels + (size_t)row * width;
-        for (uint16_t col = 0; col < width; col++)
+        // Count the rows from here that follow each other in frame memory
+        uint16_t y_start = lcd_frame_row(y + row);
+        uint16_t rows = 1;
+        while (row + rows < height && lcd_frame_row(y + row + rows) == y_start + rows)
         {
-            out[col] = (uint16_t)((read_row[col * 2] << 8) | read_row[col * 2 + 1]);
+            rows++;
         }
-    }
 
-    gpio_put(LCD_CSX, 1); // only now is it safe to send a new command
-    spi_set_baudrate(LCD_SPI, LCD_BAUDRATE);
+        spi_set_baudrate(LCD_SPI, LCD_READ_BAUDRATE);
+        lcd_set_read_window(x, y_start, x + width - 1, y_start + rows - 1);
+
+        // Discard the dummy byte
+        uint8_t dummy;
+        spi_read_blocking(LCD_SPI, 0x00, &dummy, 1);
+
+        for (uint16_t end = row + rows; row < end; row++)
+        {
+            spi_read_blocking(LCD_SPI, 0x00, read_row, width * 2);
+
+            uint16_t *out = pixels + (size_t)row * width;
+            for (uint16_t col = 0; col < width; col++)
+            {
+                out[col] = (uint16_t)((read_row[col * 2] << 8) | read_row[col * 2 + 1]);
+            }
+        }
+
+        gpio_put(LCD_CSX, 1); // only now is it safe to send a new command
+        spi_set_baudrate(LCD_SPI, LCD_BAUDRATE);
+    }
 
     lcd_enable_interrupts();
 }
